@@ -1,0 +1,11 @@
+{
+  "title": "CartMart",
+  "description": "A student marketplace for MSU-IIT where students buy, sell, exchange, or give away useful items and coordinate campus meetups.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
