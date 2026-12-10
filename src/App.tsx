@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 type Page =
   | "home"
@@ -83,6 +83,10 @@ const photos = {
   calc: "https://images.unsplash.com/photo-1516201580490-33550d32de5c?auto=format&fit=crop&w=900&q=80",
   books:
     "https://images.unsplash.com/photo-1764096535068-0e9f652e03f6?auto=format&fit=crop&w=900&q=80",
+  booksStack:
+    "https://images.unsplash.com/photo-1776278705079-b2090290994e?auto=format&fit=crop&w=900&q=80",
+  stationery:
+    "https://images.unsplash.com/photo-1791739915519-fd9ce929d183?auto=format&fit=crop&w=900&q=80",
   gown: "https://images.unsplash.com/photo-1748404456470-b196ea619d1e?auto=format&fit=crop&w=900&q=80",
   tools:
     "https://images.unsplash.com/photo-1746221331496-a87689fc8eb9?auto=format&fit=crop&w=900&q=80",
@@ -92,6 +96,10 @@ const photos = {
     "https://images.unsplash.com/photo-1762318953799-918e21d1fec4?auto=format&fit=crop&w=900&q=80",
   laptop:
     "https://images.unsplash.com/photo-1769794371055-54436b54577e?auto=format&fit=crop&w=900&q=80",
+  laptopPhilippines:
+    "https://images.unsplash.com/photo-1572197491557-5b1a2c767c7b?auto=format&fit=crop&w=900&q=80",
+  iliganCampus:
+    "https://images.unsplash.com/photo-1648604906986-8dcc85e94906?auto=format&fit=crop&w=1400&q=85",
 };
 
 const INITIAL_LISTINGS: Listing[] = [
@@ -170,7 +178,7 @@ const INITIAL_LISTINGS: Listing[] = [
     condition: "Like New",
     seller: "Alex Mendoza",
     sellerId: "me",
-    image: photos.study,
+    image: photos.booksStack,
     description:
       "Introductory programming reference covering C and problem solving. No missing pages and almost no markings.",
     posted: "4 days ago",
@@ -202,7 +210,7 @@ const INITIAL_LISTINGS: Listing[] = [
     condition: "Good",
     seller: "Daniel Cruz",
     sellerId: "daniel",
-    image: photos.tools,
+    image: photos.stationery,
     description:
       "T-square, adjustable triangle, and scale rulers sold as one set. Ideal for architecture and drafting subjects.",
     posted: "1 week ago",
@@ -234,7 +242,7 @@ const INITIAL_LISTINGS: Listing[] = [
     condition: "Fair",
     seller: "Miguel Reyes",
     sellerId: "miguel",
-    image: photos.books,
+    image: photos.booksStack,
     description:
       "A bundle of general education reference books. Some have highlights, but all are complete and useful.",
     posted: "1 week ago",
@@ -250,7 +258,7 @@ const INITIAL_LISTINGS: Listing[] = [
     condition: "Good",
     seller: "Sophia Garcia",
     sellerId: "sophia",
-    image: photos.tools,
+    image: photos.stationery,
     description:
       "Assorted markers, mechanical pencils, and drafting accessories. Looking to exchange for watercolor supplies.",
     exchangeFor: "Watercolor set, brushes, or similar art supplies",
@@ -282,7 +290,7 @@ const INITIAL_LISTINGS: Listing[] = [
     condition: "Good",
     seller: "Jamie Santos",
     sellerId: "jamie",
-    image: photos.laptop,
+    image: photos.laptopPhilippines,
     description:
       "Padded charcoal laptop sleeve. Giving away because I upgraded to a larger laptop.",
     posted: "3 weeks ago",
@@ -403,7 +411,11 @@ const useStoredState = <T,>(key: string, initial: T) => {
     }
   });
   useEffect(() => {
-    localStorage.setItem(key, JSON.stringify(value));
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      queueMicrotask(() => window.dispatchEvent(new Event("catmart-storage-error")));
+    }
   }, [key, value]);
   return [value, setValue] as const;
 };
@@ -474,17 +486,21 @@ function Badge({
 function Field({
   label,
   error,
+  required = false,
   children,
 }: {
   label: string;
   error?: string;
+  required?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <label className="field">
-      <span>{label}</span>
+      <span>
+        {label}{required && <span className="required-mark" aria-hidden="true"> *</span>}
+      </span>
       {children}
-      {error && <small className="field-error">{error}</small>}
+      {error && <small className="field-error" role="alert">{error}</small>}
     </label>
   );
 }
@@ -498,11 +514,58 @@ function Modal({
   children: React.ReactNode;
   onClose: () => void;
 }) {
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const initialTarget = dialogRef.current?.querySelector<HTMLElement>(
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    (initialTarget ?? dialogRef.current)?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onCloseRef.current();
+      }
+      if (event.key !== "Tab") return;
+      const items = dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (!items?.length) {
+        event.preventDefault();
+        dialogRef.current?.focus();
+      } else if (event.shiftKey && document.activeElement === items[0]) {
+        event.preventDefault();
+        items[items.length - 1].focus();
+      } else if (!event.shiftKey && document.activeElement === items[items.length - 1]) {
+        event.preventDefault();
+        items[0].focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, []);
+
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="modal" onMouseDown={(e) => e.stopPropagation()} aria-modal="true">
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <section
+        ref={dialogRef}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+        tabIndex={-1}
+      >
         <div className="modal-head">
-          <h3>{title}</h3>
+          <h3 id="modal-title">{title}</h3>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             ×
           </button>
@@ -515,6 +578,10 @@ function Modal({
 
 function App() {
   const [page, setPage] = useState<Page>("home");
+  const [marketplacePreset, setMarketplacePreset] = useState({
+    category: "All categories",
+    type: "All types",
+  });
   const [loggedIn, setLoggedIn] = useStoredState("catmart-auth", false);
   const [user, setUser] = useStoredState<User>("catmart-user", DEFAULT_USER);
   const [listings, setListings] = useStoredState<Listing[]>("catmart-listings", INITIAL_LISTINGS);
@@ -546,7 +613,22 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const navigate = (next: Page, restricted = false) => {
+  useEffect(() => {
+    const handleStorageError = () =>
+      setToast("Browser storage is full. Changes may be lost when you refresh.");
+    window.addEventListener("catmart-storage-error", handleStorageError);
+    return () => window.removeEventListener("catmart-storage-error", handleStorageError);
+  }, []);
+
+  const navigate = (
+    next: Page,
+    restricted = false,
+    preset: Partial<typeof marketplacePreset> = {},
+  ) => {
+    setMarketplacePreset({
+      category: preset.category || "All categories",
+      type: preset.type || "All types",
+    });
     if (restricted && !loggedIn) {
       setPage("login");
       setToast("Please log in to continue.");
@@ -675,10 +757,13 @@ function App() {
       case "marketplace":
         return (
           <MarketplacePage
+            key={`${marketplacePreset.category}:${marketplacePreset.type}`}
             listings={listings}
             openListing={openListing}
             favorites={favorites}
             toggleFavorite={toggleFavorite}
+            initialCategory={marketplacePreset.category}
+            initialType={marketplacePreset.type}
           />
         );
       case "details": {
@@ -785,6 +870,7 @@ function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <Nav
         page={page}
         loggedIn={loggedIn}
@@ -802,7 +888,7 @@ function App() {
             .length
         }
       />
-      <main>{renderPage()}</main>
+      <main id="main-content" tabIndex={-1}>{renderPage()}</main>
       {toast && (
         <div className="toast" role="status">
           {toast}
@@ -846,6 +932,17 @@ function Nav({
         ["Marketplace", "marketplace", false],
         ["How It Works", "home", false],
       ];
+  useEffect(() => {
+    if (!notifyOpen && !mobileOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNotifyOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [notifyOpen, mobileOpen, setNotifyOpen, setMobileOpen]);
   return (
     <header className="nav-wrap">
       <nav className="nav container" aria-label="Main navigation">
@@ -853,11 +950,12 @@ function Nav({
           <img src="/catmart-logo.png" alt="" />
           CatMart
         </button>
-        <div className={`nav-links ${mobileOpen ? "nav-open" : ""}`}>
+        <div id="primary-navigation" className={`nav-links ${mobileOpen ? "nav-open" : ""}`}>
           {links.map(([label, target, restricted]) => (
             <button
               key={label}
               className={page === target ? "nav-active" : ""}
+              aria-current={page === target ? "page" : undefined}
               onClick={() =>
                 label === "How It Works" ? openHowItWorks() : navigate(target, restricted)
               }
@@ -865,11 +963,38 @@ function Nav({
               {label}
             </button>
           ))}
-          {loggedIn && <button onClick={() => navigate("transactions", true)}>Transactions</button>}
+          {loggedIn && (
+            <button
+              className={page === "transactions" ? "nav-active" : ""}
+              aria-current={page === "transactions" ? "page" : undefined}
+              onClick={() => navigate("transactions", true)}
+            >
+              Transactions
+            </button>
+          )}
           {loggedIn && (
             <div className="mobile-nav-actions">
-              <button onClick={() => navigate("create", true)}>Sell an Item</button>
-              <button onClick={() => navigate("profile", true)}>Profile</button>
+              <button
+                className={page === "create" ? "nav-active" : ""}
+                aria-current={page === "create" ? "page" : undefined}
+                onClick={() => navigate("create", true)}
+              >
+                Sell an Item
+              </button>
+              <button
+                className={page === "messages" ? "nav-active" : ""}
+                aria-current={page === "messages" ? "page" : undefined}
+                onClick={() => navigate("messages", true)}
+              >
+                Messages
+              </button>
+              <button
+                className={page === "profile" ? "nav-active" : ""}
+                aria-current={page === "profile" ? "page" : undefined}
+                onClick={() => navigate("profile", true)}
+              >
+                Profile
+              </button>
               <button onClick={logout}>Log out</button>
             </div>
           )}
@@ -893,13 +1018,15 @@ function Nav({
                   className={`nav-icon-button ${unread > 0 ? "has-alert" : ""}`}
                   onClick={() => setNotifyOpen(!notifyOpen)}
                   aria-label={`${unread} unread notifications`}
+                  aria-expanded={notifyOpen}
+                  aria-controls="notification-panel"
                   title="Notifications"
                 >
                   <BellIcon />
                   {unread > 0 && <b>{unread}</b>}
                 </button>
                 {notifyOpen && (
-                  <div className="notification-panel">
+                  <div id="notification-panel" className="notification-panel" role="region" aria-label="Notifications">
                     <div className="panel-heading">
                       <strong>Notifications</strong>
                       <button
@@ -931,7 +1058,11 @@ function Nav({
                   </div>
                 )}
               </div>
-              <button className="profile-chip" onClick={() => navigate("profile", true)}>
+              <button
+                className={`profile-chip ${page === "profile" ? "active" : ""}`}
+                aria-current={page === "profile" ? "page" : undefined}
+                onClick={() => navigate("profile", true)}
+              >
                 <Avatar name={user.name} />
                 <span>{user.name.split(" ")[0]}</span>
               </button>
@@ -948,7 +1079,9 @@ function Nav({
           <button
             className="menu-button"
             onClick={() => setMobileOpen(!mobileOpen)}
-            aria-label="Open menu"
+            aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileOpen}
+            aria-controls="primary-navigation"
           >
             {mobileOpen ? "Close" : "Menu"}
           </button>
@@ -1000,7 +1133,7 @@ function HomePage({ navigate, listings, openListing, toggleFavorite, favorites }
           <div className="hero-copy">
             <div className="hero-kicker">
               <span>MSU–IIT / ILIGAN CITY</span>
-              <span>STUDENT MARKET / 2025</span>
+              <span>STUDENT MARKET / 2026</span>
             </div>
             <h1>
               BUY
@@ -1035,8 +1168,8 @@ function HomePage({ navigate, listings, openListing, toggleFavorite, favorites }
               />
             </div>
             <div className="hero-index">
-              <strong>1,200+</strong>
-              <span>STUDENT LISTINGS SHARED</span>
+              <strong>{listings.filter((item: Listing) => item.status === "Active").length.toLocaleString()}</strong>
+              <span>ACTIVE STUDENT LISTINGS</span>
             </div>
             <span className="hero-vertical-label">MARKETPLACE / COMMUNITY / CAMPUS</span>
           </div>
@@ -1081,7 +1214,10 @@ function HomePage({ navigate, listings, openListing, toggleFavorite, favorites }
           />
           <div className="category-grid">
             {CATEGORIES.map((category, index) => (
-              <button key={category} onClick={() => navigate("marketplace")}>
+              <button
+                key={category}
+                onClick={() => navigate("marketplace", false, { category })}
+              >
                 <span className="category-number">0{index + 1}</span>
                 <strong>{category}</strong>
                 <span>EXPLORE ↗</span>
@@ -1215,6 +1351,7 @@ function ProductCard({
           className={`save-button ${saved ? "saved" : ""}`}
           onClick={() => toggleFavorite(listing.id)}
           aria-label={saved ? "Remove from favorites" : "Save to favorites"}
+          aria-pressed={saved}
         >
           {saved ? "Saved" : "Save"}
         </button>
@@ -1246,10 +1383,17 @@ function ProductCard({
   );
 }
 
-function MarketplacePage({ listings, openListing, favorites, toggleFavorite }: any) {
+function MarketplacePage({
+  listings,
+  openListing,
+  favorites,
+  toggleFavorite,
+  initialCategory = "All categories",
+  initialType = "All types",
+}: any) {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("All categories");
-  const [type, setType] = useState("All types");
+  const [category, setCategory] = useState(initialCategory);
+  const [type, setType] = useState(initialType);
   const [condition, setCondition] = useState("All conditions");
   const [sort, setSort] = useState("Newest");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -1297,7 +1441,12 @@ function MarketplacePage({ listings, openListing, favorites, toggleFavorite }: a
             placeholder="Search textbooks, calculators, supplies..."
           />
         </label>
-        <button className="filter-toggle" onClick={() => setFiltersOpen(!filtersOpen)}>
+        <button
+          className="filter-toggle"
+          onClick={() => setFiltersOpen(!filtersOpen)}
+          aria-expanded={filtersOpen}
+          aria-controls="market-filters"
+        >
           Filters
         </button>
         <Field label="Sort by">
@@ -1309,7 +1458,7 @@ function MarketplacePage({ listings, openListing, favorites, toggleFavorite }: a
         </Field>
       </div>
       <div className="market-layout">
-        <aside className={`filters ${filtersOpen ? "filters-open" : ""}`}>
+        <aside id="market-filters" className={`filters ${filtersOpen ? "filters-open" : ""}`}>
           <div className="filter-head">
             <h3>Filters</h3>
             <button onClick={clear}>Clear all</button>
@@ -1334,8 +1483,8 @@ function MarketplacePage({ listings, openListing, favorites, toggleFavorite }: a
           />
         </aside>
         <section className="market-results">
-          <div className="results-line">
-            <strong>{filtered.length} listings</strong>
+        <div className="results-line" role="status" aria-live="polite">
+          <strong>{filtered.length} {filtered.length === 1 ? "listing" : "listings"}</strong>
             <span>Available within the MSU-IIT community</span>
           </div>
           {filtered.length ? (
@@ -1365,11 +1514,16 @@ function MarketplacePage({ listings, openListing, favorites, toggleFavorite }: a
 
 function FilterGroup({ title, value, setValue, options }: any) {
   return (
-    <div className="filter-group">
+    <div className="filter-group" role="radiogroup" aria-label={title}>
       <h4>{title}</h4>
       {options.map((option: string) => (
         <label key={option}>
-          <input type="radio" checked={value === option} onChange={() => setValue(option)} />
+          <input
+            type="radio"
+            name={title.toLowerCase().replace(/\W+/g, "-")}
+            checked={value === option}
+            onChange={() => setValue(option)}
+          />
           <span>{option}</span>
         </label>
       ))}
@@ -1613,14 +1767,20 @@ function ListingForm({
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState(false);
-  const update = (key: string, value: string) =>
+  const [imageError, setImageError] = useState("");
+  const update = (key: string, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => (current[key] ? { ...current, [key]: "" } : current));
+  }
   const validate = () => {
     const next: Record<string, string> = {};
     if (!form.title.trim()) next.title = "Listing title is required.";
     if (!form.description.trim()) next.description = "Please add a product description.";
     if (!form.category) next.category = "Choose a category.";
-    if (form.type === "For Sale" && (!form.price || Number(form.price) <= 0))
+    if (
+      form.type === "For Sale" &&
+      (!form.price || !Number.isFinite(Number(form.price)) || Number(form.price) <= 0)
+    )
       next.price = "Enter a valid selling price.";
     if (form.type === "For Exchange" && !form.exchangeFor.trim())
       next.exchangeFor = "Describe what you want in exchange.";
@@ -1650,8 +1810,20 @@ function ListingForm({
   };
   const handleImage = (file?: File) => {
     if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setImageError("Choose a JPG, PNG, or WebP image.");
+      return;
+    }
+    if (file.size > 1024 * 1024) {
+      setImageError("Image must be 1 MB or smaller to save in this browser.");
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = () => update("image", String(reader.result));
+    reader.onload = () => {
+      update("image", String(reader.result));
+      setImageError("");
+    };
+    reader.onerror = () => setImageError("Could not read this image. Try another file.");
     reader.readAsDataURL(file);
   };
   return (
@@ -1661,7 +1833,7 @@ function ListingForm({
         <h1>{listing ? "Edit your listing" : "Create a new listing"}</h1>
         <p>Share accurate details so fellow students know exactly what you are offering.</p>
       </div>
-      <form className="listing-form" onSubmit={submit}>
+      <form className="listing-form" onSubmit={submit} noValidate>
         <section className="form-section">
           <div className="form-section-title">
             <span>01</span>
@@ -1674,14 +1846,15 @@ function ListingForm({
             <img src={form.image} alt="Listing preview" />
             <div>
               <strong>Choose product image</strong>
-              <span>JPG or PNG. Your image stays in this prototype session.</span>
+              <span>JPG, PNG, or WebP up to 1 MB. Stored in this browser.</span>
             </div>
             <input
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               onChange={(e) => handleImage(e.target.files?.[0])}
             />
           </label>
+          {imageError && <small className="field-error" role="alert">{imageError}</small>}
         </section>
         <section className="form-section">
           <div className="form-section-title">
@@ -1692,31 +1865,35 @@ function ListingForm({
             </div>
           </div>
           <div className="form-grid">
-            <Field label="Listing title *" error={errors.title}>
+            <Field label="Listing title" error={errors.title} required>
               <input
+                required
+                maxLength={80}
                 value={form.title}
                 onChange={(e) => update("title", e.target.value)}
                 placeholder="e.g. Scientific Calculator Casio FX-991ES Plus"
               />
             </Field>
-            <Field label="Category *" error={errors.category}>
-              <select value={form.category} onChange={(e) => update("category", e.target.value)}>
+            <Field label="Category" error={errors.category} required>
+              <select required value={form.category} onChange={(e) => update("category", e.target.value)}>
                 <option value="">Choose category</option>
                 {CATEGORIES.map((item) => (
                   <option key={item}>{item}</option>
                 ))}
               </select>
             </Field>
-            <Field label="Item condition *">
-              <select value={form.condition} onChange={(e) => update("condition", e.target.value)}>
+            <Field label="Item condition" required>
+              <select required value={form.condition} onChange={(e) => update("condition", e.target.value)}>
                 <option>New</option>
                 <option>Like New</option>
                 <option>Good</option>
                 <option>Fair</option>
               </select>
             </Field>
-            <Field label="Description *" error={errors.description}>
+            <Field label="Description" error={errors.description} required>
               <textarea
+                required
+                maxLength={800}
                 value={form.description}
                 onChange={(e) => update("description", e.target.value)}
                 placeholder="Describe the item, its age, and any signs of use."
@@ -1732,12 +1909,13 @@ function ListingForm({
               <p>Choose how you want to pass this item on.</p>
             </div>
           </div>
-          <div className="type-picker">
+          <div className="type-picker" role="group" aria-label="Choose listing type">
             {(["For Sale", "For Exchange", "Free / Giveaway"] as ListingType[]).map((type) => (
               <button
                 type="button"
                 key={type}
                 className={form.type === type ? "selected" : ""}
+                aria-pressed={form.type === type}
                 onClick={() => update("type", type)}
               >
                 <strong>{type}</strong>
@@ -1753,10 +1931,11 @@ function ListingForm({
           </div>
           <div className="form-grid spaced">
             {form.type === "For Sale" && (
-              <Field label="Price (PHP) *" error={errors.price}>
+              <Field label="Price (PHP)" error={errors.price} required>
                 <input
                   type="number"
                   min="1"
+                  required
                   value={form.price}
                   onChange={(e) => update("price", e.target.value)}
                   placeholder="0.00"
@@ -1764,8 +1943,9 @@ function ListingForm({
               </Field>
             )}
             {form.type === "For Exchange" && (
-              <Field label="What would you accept in exchange? *" error={errors.exchangeFor}>
+              <Field label="What would you accept in exchange?" error={errors.exchangeFor} required>
                 <input
+                  required
                   value={form.exchangeFor}
                   onChange={(e) => update("exchangeFor", e.target.value)}
                   placeholder="e.g. Watercolor set or art materials"
@@ -1832,6 +2012,12 @@ function ListingForm({
 
 function MessagesPage({ conversations, setConversations, activeId, setActiveId }: any) {
   const [message, setMessage] = useState("");
+  const [query, setQuery] = useState("");
+  const visibleConversations = conversations.filter((conversation: Conversation) =>
+    `${conversation.person} ${conversation.listing} ${conversation.messages.at(-1)?.text || ""}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
   const active =
     conversations.find((conversation: Conversation) => conversation.id === activeId) ||
     conversations[0];
@@ -1863,23 +2049,36 @@ function MessagesPage({ conversations, setConversations, activeId, setActiveId }
       <div className="messages-layout">
         <aside className="conversation-list">
           <div className="conversation-search">
-            <input placeholder="Search conversations" />
+            <input
+              aria-label="Search conversations"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search conversations"
+            />
           </div>
-          {conversations.map((conversation: Conversation) => (
-            <button
-              key={conversation.id}
-              className={active?.id === conversation.id ? "active" : ""}
-              onClick={() => setActiveId(conversation.id)}
-            >
-              <Avatar name={conversation.person} />
-              <div>
-                <strong>{conversation.person}</strong>
-                <span>{conversation.messages.at(-1)?.text}</span>
-                <small>{conversation.listing}</small>
-              </div>
-              <time>{conversation.updated}</time>
-            </button>
-          ))}
+          {visibleConversations.length ? (
+            visibleConversations.map((conversation: Conversation) => (
+              <button
+                key={conversation.id}
+                className={active?.id === conversation.id ? "active" : ""}
+                aria-pressed={active?.id === conversation.id}
+                onClick={() => setActiveId(conversation.id)}
+              >
+                <Avatar name={conversation.person} />
+                <div>
+                  <strong>{conversation.person}</strong>
+                  <span>{conversation.messages.at(-1)?.text}</span>
+                  <small>{conversation.listing}</small>
+                </div>
+                <time>{conversation.updated}</time>
+              </button>
+            ))
+          ) : (
+            <div className="conversation-empty" role="status">
+              <p>No conversations match “{query}”.</p>
+              <button onClick={() => setQuery("")}>Clear search</button>
+            </div>
+          )}
         </aside>
         {active ? (
           <section className="chat">
@@ -1895,7 +2094,7 @@ function MessagesPage({ conversations, setConversations, activeId, setActiveId }
               <span>Conversation about</span>
               <strong>{active.listing}</strong>
             </div>
-            <div className="message-history">
+            <div className="message-history" aria-label="Conversation messages" aria-live="polite">
               {active.messages.map((item: any, index: number) => (
                 <div key={index} className={`message-bubble ${item.from}`}>
                   <p>{item.text}</p>
@@ -1905,6 +2104,7 @@ function MessagesPage({ conversations, setConversations, activeId, setActiveId }
             </div>
             <form onSubmit={send} className="message-input">
               <input
+                aria-label="Write a message"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Write a message..."
@@ -1933,6 +2133,7 @@ function MyListingsPage({
   updateStatus,
   navigate,
 }: any) {
+  const mine = listings.filter((listing: Listing) => listing.sellerId === "me");
   const pending = transactions.filter(
     (item: Transaction) => item.role === "Selling" && item.status === "Pending",
   ).length;
@@ -1950,10 +2151,10 @@ function MyListingsPage({
         <Button onClick={() => navigate("create", true)}>Create New Listing</Button>
       </div>
       <div className="stat-grid">
-        <Stat label="Total Listings" value={listings.length} />
+        <Stat label="Total Listings" value={mine.length} />
         <Stat
           label="Active Listings"
-          value={listings.filter((item: Listing) => item.status === "Active").length}
+          value={mine.filter((item: Listing) => item.status === "Active").length}
         />
         <Stat label="Pending Requests" value={pending} />
         <Stat label="Completed" value={completed} />
@@ -1961,11 +2162,11 @@ function MyListingsPage({
       <section className="dashboard-section">
         <div className="dashboard-title">
           <h2>Your inventory</h2>
-          <span>{listings.length} items</span>
+          <span>{mine.length} items</span>
         </div>
-        {listings.length ? (
+        {mine.length ? (
           <div className="listing-table">
-            {listings.map((listing: Listing) => (
+            {mine.map((listing: Listing) => (
               <article key={listing.id}>
                 <img src={listing.image} alt="" />
                 <div className="table-main">
@@ -1993,6 +2194,7 @@ function MyListingsPage({
                   </Button>
                   <select
                     value={listing.status}
+                    aria-label={`Status for ${listing.title}`}
                     onChange={(e) => updateStatus(listing.id, e.target.value as ListingStatus)}
                   >
                     <option>Active</option>
@@ -2069,7 +2271,12 @@ function TransactionsPage({
       </div>
       <div className="tabs">
         {tabs.map((item) => (
-          <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>
+          <button
+            key={item}
+            className={tab === item ? "active" : ""}
+            aria-pressed={tab === item}
+            onClick={() => setTab(item)}
+          >
             {item}
           </button>
         ))}
@@ -2276,8 +2483,11 @@ function ProfilePage({ user, listings, navigate, logout }: any) {
 
 function EditProfilePage({ user, save, cancel }: any) {
   const [form, setForm] = useState<User>(user);
-  const update = (key: keyof User, value: string) =>
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const update = (key: keyof User, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => (current[key] ? { ...current, [key]: "" } : current));
+  };
   return (
     <div className="page narrow-page">
       <div className="form-heading">
@@ -2287,28 +2497,40 @@ function EditProfilePage({ user, save, cancel }: any) {
       </div>
       <form
         className="profile-form"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          save(form);
+          const next: Record<string, string> = {};
+          if (!form.name.trim()) next.name = "Full name is required.";
+          if (!/^[^\s@]+@g\.msuiit\.edu\.ph$/i.test(form.email.trim()))
+            next.email = "Use a valid @g.msuiit.edu.ph student email.";
+          setErrors(next);
+          if (Object.keys(next).length) return;
+          save({ ...form, name: form.name.trim(), email: form.email.trim() });
         }}
       >
         <div className="photo-editor">
           <Avatar name={form.name} large />
           <div>
             <strong>Profile picture</strong>
-            <span>Photo uploads are represented by your initials in this prototype.</span>
-            <button type="button">Choose placeholder</button>
+            <span>Photo uploads are unavailable in this prototype; your initials identify your account.</span>
           </div>
         </div>
         <div className="form-grid">
-          <Field label="Full name">
-            <input value={form.name} onChange={(e) => update("name", e.target.value)} required />
+        <Field label="Full name" error={errors.name} required>
+          <input value={form.name} onChange={(e) => update("name", e.target.value)} required />
+        </Field>
+        <Field label="MSU-IIT email" error={errors.email} required>
+            <input
+              type="email"
+              autoComplete="email"
+              value={form.email}
+              onChange={(e) => update("email", e.target.value)}
+              required
+            />
           </Field>
-          <Field label="MSU-IIT email">
-            <input value={form.email} onChange={(e) => update("email", e.target.value)} required />
-          </Field>
-          <Field label="College">
-            <select value={form.college} onChange={(e) => update("college", e.target.value)}>
+          <Field label="College" required>
+            <select required value={form.college} onChange={(e) => update("college", e.target.value)}>
               <option>College of Computer Studies</option>
               <option>College of Engineering</option>
               <option>College of Science and Mathematics</option>
@@ -2316,8 +2538,8 @@ function EditProfilePage({ user, save, cancel }: any) {
               <option>College of Arts and Social Sciences</option>
             </select>
           </Field>
-          <Field label="Year level">
-            <select value={form.year} onChange={(e) => update("year", e.target.value)}>
+          <Field label="Year level" required>
+            <select required value={form.year} onChange={(e) => update("year", e.target.value)}>
               <option>1st Year</option>
               <option>2nd Year</option>
               <option>3rd Year</option>
@@ -2341,6 +2563,7 @@ function EditProfilePage({ user, save, cancel }: any) {
 }
 
 function FavoritesPage({ listings, openListing, favorites, toggleFavorite, navigate }: any) {
+  const saved = listings.filter((listing: Listing) => favorites.includes(listing.id));
   return (
     <div className="page container">
       <div className="dashboard-head">
@@ -2349,11 +2572,11 @@ function FavoritesPage({ listings, openListing, favorites, toggleFavorite, navig
           <h1>Favorites</h1>
           <p>Keep track of items you may want to request.</p>
         </div>
-        <span>{listings.length} saved items</span>
+        <span>{saved.length} {saved.length === 1 ? "saved item" : "saved items"}</span>
       </div>
-      {listings.length ? (
+      {saved.length ? (
         <div className="product-grid">
-          {listings.map((listing: Listing) => (
+          {saved.map((listing: Listing) => (
             <ProductCard
               key={listing.id}
               listing={listing}
@@ -2375,14 +2598,13 @@ function FavoritesPage({ listings, openListing, favorites, toggleFavorite, navig
 }
 
 function LoginPage({ setLoggedIn, navigate, setToast }: any) {
-  const [email, setEmail] = useState("alex.mendoza@g.msuiit.edu.ph");
-  const [password, setPassword] = useState("catmart123");
-  const [show, setShow] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!email.includes("@") || !password)
-      return setError("Enter a valid email address and password.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("email");
+    if (!password) return setError("password");
     setLoggedIn(true);
     setToast("Welcome back to IIT CatMart.");
     navigate("marketplace");
@@ -2392,44 +2614,46 @@ function LoginPage({ setLoggedIn, navigate, setToast }: any) {
       title="Welcome back"
       subtitle="Log in to connect with the MSU-IIT student marketplace."
     >
-      <form className="auth-form" onSubmit={submit}>
-        {error && <div className="form-alert">{error}</div>}
-        <Field label="MSU-IIT email address">
+      <form className="auth-form" onSubmit={submit} noValidate>
+        <Field
+          label="MSU-IIT email address"
+          error={error === "email" ? "Enter a valid email address." : undefined}
+          required
+        >
           <input
             type="email"
+            autoComplete="email"
+            required
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setError("");
+            }}
             placeholder="name@g.msuiit.edu.ph"
           />
         </Field>
-        <Field label="Password">
+        <Field label="Password" error={error === "password" ? "Enter your password." : undefined} required>
           <div className="password-input">
             <input
-              type={show ? "text" : "password"}
+              type="password"
+              autoComplete="current-password"
+              required
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setError("");
+              }}
             />
-            <button type="button" onClick={() => setShow(!show)}>
-              {show ? "Hide" : "Show"}
-            </button>
           </div>
         </Field>
         <div className="auth-options">
-          <label>
-            <input type="checkbox" /> Remember me
-          </label>
-          <button
-            type="button"
-            onClick={() => setToast("Password reset is simulated in this prototype.")}
-          >
-            Forgot password?
-          </button>
+          <span>Password reset is not connected in this prototype.</span>
         </div>
         <Button type="submit" className="full">
           Log in
         </Button>
         <p className="demo-note">
-          <b>Demo account prefilled.</b> Any valid email and password will work.
+          <b>Prototype sign-in.</b> Enter any valid email and password to continue.
         </p>
         <p className="auth-switch">
           New to IIT CatMart?{" "}
@@ -2453,23 +2677,26 @@ function RegisterPage({ setUser, navigate, setToast }: any) {
     terms: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const update = (key: string, value: string | boolean) =>
+  const update = (key: string, value: string | boolean) => {
     setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => (current[key] ? { ...current, [key]: "" } : current));
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const next: Record<string, string> = {};
-    if (!form.name) next.name = "Full name is required.";
-    if (!form.email.endsWith("@g.msuiit.edu.ph"))
+    if (!form.name.trim()) next.name = "Full name is required.";
+    if (!/^[^\s@]+@g\.msuiit\.edu\.ph$/i.test(form.email.trim()))
       next.email = "Use a valid @g.msuiit.edu.ph student email.";
     if (form.password.length < 8) next.password = "Use at least 8 characters.";
     if (form.password !== form.confirm) next.confirm = "Passwords do not match.";
-    if (!form.college || !form.year) next.school = "Select your college and year level.";
+    if (!form.college) next.college = "Select your college.";
+    if (!form.year) next.year = "Select your year level.";
     if (!form.terms) next.terms = "You must agree before creating an account.";
     setErrors(next);
     if (Object.keys(next).length) return;
     setUser({
-      name: form.name,
-      email: form.email,
+      name: form.name.trim(),
+      email: form.email.trim(),
       college: form.college,
       year: form.year,
       bio: "MSU-IIT student and new member of IIT CatMart.",
@@ -2483,41 +2710,48 @@ function RegisterPage({ setUser, navigate, setToast }: any) {
       title="Join IIT CatMart"
       subtitle="Create a student account to buy, sell, exchange, and give away items."
     >
-      <form className="auth-form register-form" onSubmit={submit}>
-        <Field label="Full name" error={errors.name}>
+      <form className="auth-form register-form" onSubmit={submit} noValidate>
+        <Field label="Full name" error={errors.name} required>
           <input
+            required
             value={form.name}
             onChange={(e) => update("name", e.target.value)}
             placeholder="Your complete name"
           />
         </Field>
-        <Field label="MSU-IIT email address" error={errors.email}>
+        <Field label="MSU-IIT email address" error={errors.email} required>
           <input
             type="email"
+            autoComplete="email"
+            required
             value={form.email}
             onChange={(e) => update("email", e.target.value)}
             placeholder="name@g.msuiit.edu.ph"
           />
         </Field>
         <div className="two-cols">
-          <Field label="Password" error={errors.password}>
+          <Field label="Password" error={errors.password} required>
             <input
               type="password"
+              autoComplete="new-password"
+              required
               value={form.password}
               onChange={(e) => update("password", e.target.value)}
             />
           </Field>
-          <Field label="Confirm password" error={errors.confirm}>
+          <Field label="Confirm password" error={errors.confirm} required>
             <input
               type="password"
+              autoComplete="new-password"
+              required
               value={form.confirm}
               onChange={(e) => update("confirm", e.target.value)}
             />
           </Field>
         </div>
         <div className="two-cols">
-          <Field label="College" error={errors.school}>
-            <select value={form.college} onChange={(e) => update("college", e.target.value)}>
+          <Field label="College" error={errors.college} required>
+            <select required value={form.college} onChange={(e) => update("college", e.target.value)}>
               <option value="">Select college</option>
               <option>College of Computer Studies</option>
               <option>College of Engineering</option>
@@ -2526,8 +2760,8 @@ function RegisterPage({ setUser, navigate, setToast }: any) {
               <option>College of Arts and Social Sciences</option>
             </select>
           </Field>
-          <Field label="Year level">
-            <select value={form.year} onChange={(e) => update("year", e.target.value)}>
+          <Field label="Year level" error={errors.year} required>
+            <select required value={form.year} onChange={(e) => update("year", e.target.value)}>
               <option value="">Select year</option>
               <option>1st Year</option>
               <option>2nd Year</option>
@@ -2537,17 +2771,20 @@ function RegisterPage({ setUser, navigate, setToast }: any) {
             </select>
           </Field>
         </div>
-        <label className="terms">
-          <input
-            type="checkbox"
-            checked={form.terms}
-            onChange={(e) => update("terms", e.target.checked)}
-          />
-          <span>
-            I agree to use IIT CatMart responsibly and coordinate transactions safely on campus.
-          </span>
-        </label>
-        {errors.terms && <small className="field-error">{errors.terms}</small>}
+        <div className="terms">
+          <label>
+            <input
+              type="checkbox"
+              required
+              checked={form.terms}
+              onChange={(e) => update("terms", e.target.checked)}
+            />
+            <span>
+              I agree to use IIT CatMart responsibly and coordinate transactions safely on campus.
+            </span>
+          </label>
+          {errors.terms && <small className="field-error" role="alert">{errors.terms}</small>}
+        </div>
         <div className="verification-note">
           <b>Prototype notice:</b> Student registration and email verification are simulated. No
           real MSU-IIT verification service is connected.
@@ -2578,13 +2815,21 @@ function AuthLayout({
   return (
     <div className="auth-page">
       <div className="auth-visual">
-        <img src={photos.desk} alt="Academic materials on a student desk" />
+        <img src={photos.iliganCampus} alt="College of Arts and Social Sciences at MSU-IIT in Iligan City" />
         <div className="auth-visual-copy">
-          <button className="wordmark light">
+          <div className="wordmark light" aria-label="IIT CatMart">
             <span>IIT</span> CatMart
-          </button>
+          </div>
           <blockquote>“A simpler way for students to help students.”</blockquote>
           <p>Exclusively designed for the MSU-IIT community.</p>
+          <a
+            className="auth-photo-credit"
+            href="https://unsplash.com/photos/a-building-with-a-sign-on-the-front-9ePbMxWYQrs"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Campus photo by Ezekiel Santos / Unsplash ↗
+          </a>
         </div>
       </div>
       <div className="auth-panel">
@@ -2643,7 +2888,7 @@ function Footer({ navigate }: { navigate: (page: Page, restricted?: boolean) => 
         </div>
       </div>
       <div className="footer-bottom container">
-        <span>© 2025 IIT CatMart Academic Prototype</span>
+        <span>© 2026 IIT CatMart Academic Prototype</span>
         <span>Not an official MSU-IIT service</span>
       </div>
     </footer>
