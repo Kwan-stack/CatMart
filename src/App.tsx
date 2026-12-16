@@ -75,7 +75,6 @@ const CATEGORIES = [
   "Uniforms and Gowns",
   "Electronics",
   "Dorm Essentials",
-  "Others",
 ];
 
 const photos = {
@@ -680,6 +679,9 @@ function App() {
     setListings((current) =>
       current.map((listing) => (listing.id === id ? { ...listing, status } : listing)),
     );
+    if (status === "Sold" || status === "Unavailable") {
+      setFavorites((current) => current.filter((favorite) => favorite !== id));
+    }
     setToast(`Listing marked as ${status.toLowerCase()}.`);
   };
 
@@ -822,6 +824,8 @@ function App() {
           <TransactionsPage
             transactions={transactions}
             setTransactions={setTransactions}
+            setListings={setListings}
+            setFavorites={setFavorites}
             listings={listings}
             addNotification={addNotification}
             setToast={setToast}
@@ -1618,13 +1622,16 @@ function DetailsPage({
             {listing.notes && <p className="note">{listing.notes}</p>}
           </div>
           <div className="detail-actions">
-            <Button onClick={() => setModal(listing.type === "For Exchange" ? "offer" : "request")}>
-              {requestLabel}
+            <Button
+              disabled={listing.status !== "Active"}
+              onClick={() => setModal(listing.type === "For Exchange" ? "offer" : "request")}
+            >
+              {listing.status === "Active" ? requestLabel : `Item ${listing.status.toLowerCase()}`}
             </Button>
-            <Button kind="secondary" onClick={() => startConversation(listing)}>
+            <Button kind="secondary" disabled={listing.status !== "Active"} onClick={() => startConversation(listing)}>
               Message Seller
             </Button>
-            <Button kind="ghost" onClick={() => toggleFavorite(listing.id)}>
+            <Button kind="ghost" disabled={listing.status !== "Active"} onClick={() => toggleFavorite(listing.id)}>
               {favorites.includes(listing.id) ? "Remove from Favorites" : "Add to Favorites"}
             </Button>
           </div>
@@ -1757,7 +1764,7 @@ function ListingForm({
   const [form, setForm] = useState({
     title: listing?.title || "",
     description: listing?.description || "",
-    category: listing?.category || "",
+    category: listing?.category || CATEGORIES[0],
     condition: listing?.condition || "Good",
     type: listing?.type || "For Sale",
     price: listing?.price ? String(listing.price) : "",
@@ -1776,6 +1783,8 @@ function ListingForm({
     const next: Record<string, string> = {};
     if (!form.title.trim()) next.title = "Listing title is required.";
     if (!form.description.trim()) next.description = "Please add a product description.";
+    else if (form.description.trim().split(/\s+/).length > 150)
+      next.description = "Description must be 150 words or fewer.";
     if (!form.category) next.category = "Choose a category.";
     if (
       form.type === "For Sale" &&
@@ -1876,7 +1885,9 @@ function ListingForm({
             </Field>
             <Field label="Category" error={errors.category} required>
               <select required value={form.category} onChange={(e) => update("category", e.target.value)}>
-                <option value="">Choose category</option>
+                {listing?.category && !CATEGORIES.includes(listing.category) && (
+                  <option>{listing.category}</option>
+                )}
                 {CATEGORIES.map((item) => (
                   <option key={item}>{item}</option>
                 ))}
@@ -1884,8 +1895,8 @@ function ListingForm({
             </Field>
             <Field label="Item condition" required>
               <select required value={form.condition} onChange={(e) => update("condition", e.target.value)}>
+                {listing?.condition === "Like New" && <option>Like New</option>}
                 <option>New</option>
-                <option>Like New</option>
                 <option>Good</option>
                 <option>Fair</option>
               </select>
@@ -1893,7 +1904,6 @@ function ListingForm({
             <Field label="Description" error={errors.description} required>
               <textarea
                 required
-                maxLength={800}
                 value={form.description}
                 onChange={(e) => update("description", e.target.value)}
                 placeholder="Describe the item, its age, and any signs of use."
@@ -2234,6 +2244,8 @@ function Stat({ label, value }: { label: string; value: number }) {
 function TransactionsPage({
   transactions,
   setTransactions,
+  setListings,
+  setFavorites,
   listings,
   addNotification,
   setToast,
@@ -2253,9 +2265,18 @@ function TransactionsPage({
     return true;
   });
   const update = (id: number, status: TransactionStatus) => {
+    const transaction = transactions.find((item: Transaction) => item.id === id);
     setTransactions((current: Transaction[]) =>
       current.map((item) => (item.id === id ? { ...item, status } : item)),
     );
+    if (status === "Completed" && transaction) {
+      setListings((current: Listing[]) =>
+        current.map((listing) =>
+          listing.id === transaction.listingId ? { ...listing, status: "Sold" } : listing,
+        ),
+      );
+      setFavorites((current: number[]) => current.filter((favorite) => favorite !== transaction.listingId));
+    }
     addNotification(`Transaction status updated to ${status.toLowerCase()}.`);
     setToast(`Request marked as ${status.toLowerCase()}.`);
   };

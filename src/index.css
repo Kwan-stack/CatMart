@@ -1021,9 +1021,15 @@ textarea {
 .preview-card > p {
   color: var(--muted);
   line-height: 1.65;
+  max-height: min(36vh, 280px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   font-size: 13px;
   margin-bottom: 20px;
 }
+.preview-card { animation: preview-enter 0.24s ease both; }
+@keyframes preview-enter { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .preview-card > img {
   width: 100%;
   height: 220px;
@@ -2447,7 +2453,24 @@ textarea:focus-visible {
   background: var(--deep);
   color: white;
 }
+.editorial-hero::after {
+  content: "";
+  position: absolute;
+  right: -2vw;
+  bottom: -0.12em;
+  color: rgba(255, 255, 255, 0.045);
+  content: "CATMART";
+  font-size: clamp(100px, 19vw, 270px);
+  font-weight: 700;
+  letter-spacing: -0.09em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 0;
+}
 .editorial-hero .hero {
+  position: relative;
+  z-index: 1;
   min-height: 720px;
   grid-template-columns: 0.95fr 1.05fr;
   gap: 38px;
