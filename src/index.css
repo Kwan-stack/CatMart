@@ -1700,6 +1700,15 @@ textarea {
 .auth-form {
   width: 100%;
 }
+.demo-account-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.demo-account-buttons .btn {
+  white-space: normal;
+}
 .password-input {
   position: relative;
 }

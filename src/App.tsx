@@ -143,8 +143,8 @@ const INITIAL_LISTINGS: Listing[] = [
     type: "For Sale",
     category: "Laboratory Equipment",
     condition: "Good",
-    seller: "Sophia Garcia",
-    sellerId: "sophia",
+    seller: "Jordan Seller",
+    sellerId: "demo-seller",
     image: photos.gown,
     description:
       "White laboratory gown, medium size. Freshly washed and ready to use for chemistry laboratory classes.",
@@ -398,6 +398,24 @@ const DEFAULT_USER: User = {
   year: "3rd Year",
   bio: "Computer Science student. I usually meet near the library or CCS building.",
   joined: "August 2024",
+};
+
+const DEMO_BUYER: User = {
+  name: "Taylor Buyer",
+  email: "buyer@g.msuiit.edu.ph",
+  college: "College of Computer Studies",
+  year: "2nd Year",
+  bio: "Demo buyer account for showcasing the CatMart marketplace.",
+  joined: "December 2026",
+};
+
+const DEMO_SELLER: User = {
+  name: "Jordan Seller",
+  email: "seller@g.msuiit.edu.ph",
+  college: "College of Engineering",
+  year: "3rd Year",
+  bio: "Demo seller account for showcasing listing management.",
+  joined: "December 2026",
 };
 
 const useStoredState = <T,>(key: string, initial: T) => {
@@ -685,6 +703,26 @@ function App() {
     setToast(`Listing marked as ${status.toLowerCase()}.`);
   };
 
+  const signInDemo = (role: "buyer" | "seller") => {
+    const isBuyer = role === "buyer";
+    setUser(isBuyer ? DEMO_BUYER : DEMO_SELLER);
+    setLoggedIn(true);
+    if (isBuyer) {
+      if (!localStorage.getItem("catmart-demo-seeded")) {
+        setFavorites((current) => current.includes(3) ? current : [...current, 3]);
+        localStorage.setItem("catmart-demo-seeded", "true");
+      }
+      setToast("Signed in as the demo buyer. Check Favorites to start the showcase.");
+      navigate("favorites");
+    } else {
+      setListings((current) => current.map((listing) => listing.id === 3
+        ? { ...listing, seller: DEMO_SELLER.name, sellerId: "demo-seller" }
+        : listing));
+      setToast("Signed in as the demo seller. Update the laboratory gown listing status.");
+      navigate("listings");
+    }
+  };
+
   const addNotification = (text: string) =>
     setNotifications((current) => [
       { id: Date.now(), text, time: "Just now", read: false },
@@ -753,7 +791,7 @@ function App() {
           />
         );
       case "login":
-        return <LoginPage setLoggedIn={setLoggedIn} navigate={navigate} setToast={setToast} />;
+        return <LoginPage setLoggedIn={setLoggedIn} navigate={navigate} setToast={setToast} signInDemo={signInDemo} />;
       case "register":
         return <RegisterPage setUser={setUser} navigate={navigate} setToast={setToast} />;
       case "marketplace":
@@ -808,7 +846,7 @@ function App() {
       case "listings":
         return (
           <MyListingsPage
-            listings={listings.filter((listing) => listing.sellerId === "me")}
+            listings={listings.filter((listing) => listing.sellerId === (user.email === DEMO_SELLER.email ? "demo-seller" : "me"))}
             transactions={transactions}
             edit={(id: number) => {
               setEditingId(id);
@@ -1811,7 +1849,7 @@ function ListingForm({
       notes: form.notes,
       image: form.image,
       seller: owner.name,
-      sellerId: "me",
+      sellerId: owner.email === DEMO_SELLER.email ? "demo-seller" : "me",
       posted: listing?.posted || "Just now",
       status: listing?.status || "Active",
       inquiries: listing?.inquiries || 0,
@@ -2618,7 +2656,7 @@ function FavoritesPage({ listings, openListing, favorites, toggleFavorite, navig
   );
 }
 
-function LoginPage({ setLoggedIn, navigate, setToast }: any) {
+function LoginPage({ setLoggedIn, navigate, setToast, signInDemo }: any) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -2636,6 +2674,11 @@ function LoginPage({ setLoggedIn, navigate, setToast }: any) {
       subtitle="Log in to connect with the MSU-IIT student marketplace."
     >
       <form className="auth-form" onSubmit={submit} noValidate>
+        <div className="demo-account-buttons">
+          <Button type="button" kind="secondary" onClick={() => signInDemo("buyer")}>Use buyer demo</Button>
+          <Button type="button" kind="secondary" onClick={() => signInDemo("seller")}>Use seller demo</Button>
+        </div>
+        <p className="demo-note">Demo accounts save changes in this browser. Switch between them to show a listing leaving the buyer’s favorites.</p>
         <Field
           label="MSU-IIT email address"
           error={error === "email" ? "Use a valid @g.msuiit.edu.ph student email." : undefined}
