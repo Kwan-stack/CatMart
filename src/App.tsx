@@ -1483,7 +1483,7 @@ function MarketplacePage({
             title="Condition"
             value={condition}
             setValue={setCondition}
-            options={["All conditions", "New", "Like New", "Good", "Fair"]}
+            options={["All conditions", "New", "Good", "Fair"]}
           />
         </aside>
         <section className="market-results">
@@ -2624,7 +2624,7 @@ function LoginPage({ setLoggedIn, navigate, setToast }: any) {
   const [error, setError] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("email");
+    if (!/^[^\s@]+@g\.msuiit\.edu\.ph$/i.test(email.trim())) return setError("email");
     if (!password) return setError("password");
     setLoggedIn(true);
     setToast("Welcome back to IIT CatMart.");
@@ -2638,7 +2638,7 @@ function LoginPage({ setLoggedIn, navigate, setToast }: any) {
       <form className="auth-form" onSubmit={submit} noValidate>
         <Field
           label="MSU-IIT email address"
-          error={error === "email" ? "Enter a valid email address." : undefined}
+          error={error === "email" ? "Use a valid @g.msuiit.edu.ph student email." : undefined}
           required
         >
           <input
@@ -2674,7 +2674,7 @@ function LoginPage({ setLoggedIn, navigate, setToast }: any) {
           Log in
         </Button>
         <p className="demo-note">
-          <b>Prototype sign-in.</b> Enter any valid email and password to continue.
+          <b>Prototype sign-in.</b> Enter your @g.msuiit.edu.ph email and any password to continue.
         </p>
         <p className="auth-switch">
           New to IIT CatMart?{" "}
