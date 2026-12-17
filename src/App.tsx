@@ -675,6 +675,13 @@ function App() {
   };
 
   const publishListing = (listing: Listing) => {
+    const existing = editingId ? listings.find((item) => item.id === editingId) : undefined;
+    if (existing?.status === "Sold" || existing?.status === "Unavailable") {
+      setEditingId(null);
+      setToast("Sold or unavailable listings are locked and cannot be edited.");
+      navigate("listings");
+      return;
+    }
     setListings((current) =>
       editingId
         ? current.map((item) => (item.id === editingId ? listing : item))
@@ -694,6 +701,11 @@ function App() {
   };
 
   const updateListingStatus = (id: number, status: ListingStatus) => {
+    const listing = listings.find((item) => item.id === id);
+    if (!listing || listing.status === "Sold" || listing.status === "Unavailable") {
+      setToast("Sold and unavailable listings are locked.");
+      return;
+    }
     setListings((current) =>
       current.map((listing) => (listing.id === id ? { ...listing, status } : listing)),
     );
@@ -2181,7 +2193,8 @@ function MyListingsPage({
   updateStatus,
   navigate,
 }: any) {
-  const mine = listings.filter((listing: Listing) => listing.sellerId === "me");
+  const [pendingStatus, setPendingStatus] = useState<{ id: number; status: ListingStatus } | null>(null);
+  const mine: Listing[] = listings;
   const pending = transactions.filter(
     (item: Transaction) => item.role === "Selling" && item.status === "Pending",
   ).length;
@@ -2237,13 +2250,19 @@ function MyListingsPage({
                   <span>inquiries</span>
                 </div>
                 <div className="table-actions">
-                  <Button kind="secondary" onClick={() => edit(listing.id)}>
+                  <Button kind="secondary" disabled={listing.status === "Sold" || listing.status === "Unavailable"} onClick={() => edit(listing.id)}>
                     Edit
                   </Button>
                   <select
                     value={listing.status}
+                    disabled={listing.status === "Sold" || listing.status === "Unavailable"}
                     aria-label={`Status for ${listing.title}`}
-                    onChange={(e) => updateStatus(listing.id, e.target.value as ListingStatus)}
+                    onChange={(e) => {
+                      const status = e.target.value as ListingStatus;
+                      if (status === "Sold" || status === "Unavailable")
+                        setPendingStatus({ id: listing.id, status });
+                      else updateStatus(listing.id, status);
+                    }}
                   >
                     <option>Active</option>
                     <option>Pending</option>
@@ -2266,6 +2285,25 @@ function MyListingsPage({
           />
         )}
       </section>
+      {pendingStatus && (
+        <Modal title={`Mark listing ${pendingStatus.status.toLowerCase()}?`} onClose={() => setPendingStatus(null)}>
+          <div className="modal-content">
+            <p>
+              {pendingStatus.status === "Sold"
+                ? "Confirming marks this item as sold and removes it from buyers’ favorites."
+                : "Confirming marks this item unavailable and removes it from buyers’ favorites."}
+            </p>
+            <p><strong>This is permanent.</strong> After confirmation, the listing can’t be edited or have its status changed.</p>
+            <div className="button-row end">
+              <Button kind="ghost" onClick={() => setPendingStatus(null)}>Cancel</Button>
+              <Button kind="danger" onClick={() => {
+                updateStatus(pendingStatus.id, pendingStatus.status);
+                setPendingStatus(null);
+              }}>Confirm {pendingStatus.status}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
